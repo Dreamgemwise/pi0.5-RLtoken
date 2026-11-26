@@ -55,15 +55,19 @@ class RobotState:
     gripper_width: float          # Franka Hand 宽度，米 (0 ~ 0.08)
     joint_position: np.ndarray   # (7,) rad
     capture_ts: float             # Unix epoch 秒（time.time()），跨机器可比较
+    execution_status: dict[str, Any] | None = None  # 可选 C++ 控制端执行反馈
 
     def to_msg(self) -> dict[str, Any]:
-        return {
+        msg = {
             "eef_pos": np.asarray(self.eef_pos, dtype=np.float32).tobytes(),
             "eef_quat_xyzw": np.asarray(self.eef_quat_xyzw, dtype=np.float32).tobytes(),
             "gripper_width": float(self.gripper_width),
             "joint_position": np.asarray(self.joint_position, dtype=np.float32).tobytes(),
             "capture_ts": float(self.capture_ts),
         }
+        if self.execution_status is not None:
+            msg["execution_status"] = self.execution_status
+        return msg
 
     @classmethod
     def from_msg(cls, msg: dict[str, Any]) -> "RobotState":
@@ -73,6 +77,7 @@ class RobotState:
             gripper_width=float(msg["gripper_width"]),
             joint_position=np.frombuffer(msg["joint_position"], dtype=np.float32).copy(),
             capture_ts=float(msg["capture_ts"]),
+            execution_status=msg.get("execution_status"),
         )
 
     @property
@@ -90,16 +95,30 @@ class ActionChunk:
     origin_quat_xyzw: np.ndarray # (4,) 同上
     capture_ts: float             # 观测捕获时间戳（Robot PC 自己的时钟域）
     policy_dt: float = 1.0 / POLICY_HZ  # 相邻 action 的时间间隔（秒）
+    action_id: int = 0  # 非零值用于匹配同步执行反馈；旧客户端默认 0
+    action_space: str = "joint_velocity"
+    trajectory_start_ts: float | None = None
+    origin_joint_position: np.ndarray | None = None
+    stop_requested: bool = False
 
     def to_msg(self) -> dict[str, Any]:
-        return {
+        msg = {
             "actions": np.asarray(self.actions, dtype=np.float32).tobytes(),
             "actions_shape": list(self.actions.shape),
             "origin_pos": np.asarray(self.origin_pos, dtype=np.float32).tobytes(),
             "origin_quat_xyzw": np.asarray(self.origin_quat_xyzw, dtype=np.float32).tobytes(),
             "capture_ts": float(self.capture_ts),
             "policy_dt": float(self.policy_dt),
+            "action_id": int(self.action_id),
+            "action_space": str(self.action_space),
         }
+        if self.trajectory_start_ts is not None:
+            msg["trajectory_start_ts"] = float(self.trajectory_start_ts)
+        if self.origin_joint_position is not None:
+            msg["origin_joint_position"] = np.asarray(self.origin_joint_position, dtype=np.float32).tolist()
+        if self.stop_requested:
+            msg["stop_requested"] = True
+        return msg
 
     @classmethod
     def from_msg(cls, msg: dict[str, Any]) -> "ActionChunk":
@@ -110,6 +129,16 @@ class ActionChunk:
             origin_quat_xyzw=np.frombuffer(msg["origin_quat_xyzw"], dtype=np.float32).copy(),
             capture_ts=float(msg["capture_ts"]),
             policy_dt=float(msg["policy_dt"]),
+            action_id=int(msg.get("action_id", 0)),
+            action_space=str(msg.get("action_space", "joint_velocity")),
+            trajectory_start_ts=(
+                float(msg["trajectory_start_ts"]) if "trajectory_start_ts" in msg else None
+            ),
+            origin_joint_position=(
+                np.asarray(msg["origin_joint_position"], dtype=np.float32).copy()
+                if "origin_joint_position" in msg else None
+            ),
+            stop_requested=bool(msg.get("stop_requested", False)),
         )
 
 

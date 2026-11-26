@@ -1,4 +1,6 @@
+import json
 import logging
+import math
 import os
 import pathlib
 from typing import Any
@@ -11,6 +13,27 @@ import openpi.shared.download as download
 from openpi.training import checkpoints as _checkpoints
 from openpi.training import config as _config
 import openpi.transforms as transforms
+
+
+def _validate_checkpoint_action_metadata(checkpoint_dir: pathlib.Path, expected: dict) -> None:
+    """Position policy weights must carry the contract saved by their training run."""
+    if expected.get("action_space") != "joint_position":
+        return
+    metadata_file = checkpoint_dir / "assets" / "conversion_policy_metadata.json"
+    if not metadata_file.is_file():
+        raise ValueError("Position checkpoint is missing its saved action-space metadata; velocity weights cannot be served as position weights")
+    actual = json.loads(metadata_file.read_text())
+    for key in ("action_space", "action_horizon", "action_dim", "gripper_convention"):
+        if actual.get(key) != expected.get(key):
+            raise ValueError(f"Position checkpoint metadata mismatch for {key}: {actual.get(key)!r}")
+    if (
+        expected.get("initialization_model") is not None
+        and actual.get("initialization_model") != expected["initialization_model"]
+    ):
+        raise ValueError("Position checkpoint metadata mismatch for initialization_model")
+    for key in ("policy_dt", "joint7_input_offset_rad", "joint7_output_offset_rad"):
+        if key not in actual or not math.isclose(float(actual[key]), float(expected[key]), rel_tol=0, abs_tol=1e-8):
+            raise ValueError(f"Position checkpoint metadata mismatch for {key}")
 
 
 def create_trained_policy(
@@ -44,6 +67,7 @@ def create_trained_policy(
     """
     repack_transforms = repack_transforms or transforms.Group()
     checkpoint_dir = download.maybe_download(str(checkpoint_dir))
+    _validate_checkpoint_action_metadata(checkpoint_dir, train_config.policy_metadata or {})
 
     # Check if this is a PyTorch model by looking for model.safetensors
     weight_path = os.path.join(checkpoint_dir, "model.safetensors")

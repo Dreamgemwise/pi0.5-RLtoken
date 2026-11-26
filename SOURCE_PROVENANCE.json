@@ -1,0 +1,38 @@
+{
+  "source_repository": "https://github.com/Dreamgemwise/pi0.5",
+  "source_head": "0eb7caf",
+  "published_snapshot": "2026-11-26",
+  "source_only": true,
+  "canonical_runtime_sources": "deployments/base40k_rlt",
+  "snapshot_distinct_from_development": [
+    "src/openpi/training/config.py",
+    "examples/fr3_realtime/inference_cartesian_client.py",
+    "examples/fr3_realtime/common.py",
+    "examples/fr3_realtime_libfranka/src/cartesian_protocol.hpp",
+    "examples/fr3_realtime_libfranka/src/cartesian_pose_math.hpp",
+    "examples/fr3_realtime_libfranka/src/rlt_control.hpp",
+    "examples/fr3_realtime_libfranka/src/cartesian_rlt_robot_server.cpp",
+    "examples/fr3_realtime_libfranka/tests/cartesian_rlt_reference_test.cpp",
+    "examples/fr3_realtime_libfranka/tests/rlt_server_packet_test.cpp",
+    "local_deploy/terminal_log.py"
+  ],
+  "external_assets": [
+    "runtime/",
+    "control_runtime/",
+    "checkpoints/",
+    "datasets/",
+    "paligemma_tokenizer.model"
+  ],
+  "hardware_actions_performed_by_export": false,
+  "publication_only_changes": {
+    "readme": "new project overview and external-asset instructions",
+    "source_whitespace_only": [
+      "examples/fr3_rlt_base40k/contract.py",
+      "local_deploy/tests/test_cartesian_ik_client.py",
+      "src/openpi/models_pytorch/transformers_replace/models/gemma/modeling_gemma.py",
+      "deployments/base40k_rlt/examples/fr3_rlt_base40k/contract.py",
+      "deployments/base40k_rlt/src/openpi/models_pytorch/transformers_replace/models/gemma/modeling_gemma.py"
+    ],
+    "ci": "CPU-only action/replay contracts; no private GPU runner required"
+  }
+}

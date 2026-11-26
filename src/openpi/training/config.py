@@ -16,9 +16,12 @@ import tyro
 
 import openpi.models.model as _model
 import openpi.models.pi0_config as pi0_config
+import openpi.models.rtc_config as _rtc_config
 import openpi.models.tokenizer as _tokenizer
 import openpi.policies.aloha_policy as aloha_policy
 import openpi.policies.droid_policy as droid_policy
+import openpi.policies.fr3_cartesian_policy as fr3_cartesian_policy
+import openpi.policies.fr3_fire_policy as fr3_fire_policy
 import openpi.policies.libero_policy as libero_policy
 import openpi.shared.download as _download
 import openpi.shared.nnx_utils as nnx_utils
@@ -488,6 +491,62 @@ class LeRobotFR3DataConfig(DataConfigFactory):
 
 
 @dataclasses.dataclass(frozen=True)
+class LeRobotFR3CartesianDataConfig(DataConfigFactory):
+    """Raw joint-state observations and next-frame absolute flange pose labels."""
+
+    @override
+    def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
+        return dataclasses.replace(
+            self.create_base_config(assets_dirs, model_config),
+            repack_transforms=_transforms.Group(inputs=[fr3_cartesian_policy.FR3CartesianRepack()]),
+            data_transforms=_transforms.Group(
+                inputs=[droid_policy.DroidInputs(model_type=model_config.model_type)],
+                outputs=[droid_policy.DroidOutputs()],
+            ),
+            model_transforms=ModelTransformFactory()(model_config),
+            action_sequence_keys=("action",),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class LeRobotFR3CartesianPoseStateDataConfig(DataConfigFactory):
+    """Cartesian pose observations and next-frame absolute flange-pose labels."""
+
+    @override
+    def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
+        return dataclasses.replace(
+            self.create_base_config(assets_dirs, model_config),
+            repack_transforms=_transforms.Group(inputs=[fr3_cartesian_policy.FR3CartesianPoseStateRepack()]),
+            data_transforms=_transforms.Group(
+                inputs=[fr3_cartesian_policy.FR3CartesianPoseStateInputs(model_type=model_config.model_type)],
+                outputs=[droid_policy.DroidOutputs()],
+            ),
+            model_transforms=ModelTransformFactory()(model_config),
+            action_sequence_keys=("action",),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class LeRobotFR3FIReDataConfig(DataConfigFactory):
+    """Fixed-observation EEF-relative future poses for FIRe's six-DoF VLA."""
+
+    @override
+    def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
+        return dataclasses.replace(
+            self.create_base_config(assets_dirs, model_config),
+            repack_transforms=_transforms.Group(inputs=[fr3_fire_policy.FR3FIReRepack()]),
+            data_transforms=_transforms.Group(
+                inputs=[fr3_fire_policy.FR3FIReInputs(model_type=model_config.model_type)],
+                outputs=[fr3_fire_policy.FR3FIReOutputs()],
+            ),
+            model_transforms=ModelTransformFactory()(model_config),
+            # Each row stores an absolute next-pose alongside its SI delta.
+            # Repack recomputes ALL future rows against the current observation.
+            action_sequence_keys=("target.eef_pose", "target.gripper_position"),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class TrainConfig:
     # Name of the config. Must be unique. Will be used to reference this config.
     name: tyro.conf.Suppress[str]
@@ -529,6 +588,9 @@ class TrainConfig:
     seed: int = 42
     # Global batch size.
     batch_size: int = 32
+    # Number of microbatches averaged before one optimizer update.
+    # The default preserves the existing single-batch training behavior.
+    gradient_accumulation_steps: int = 1
     # Number of workers to use for the data loader. Increasing this number will speed up data loading but
     # will increase memory and CPU usage.
     num_workers: int = 2
@@ -541,6 +603,7 @@ class TrainConfig:
     save_interval: int = 1000
     # If set, any existing checkpoints matching step % keep_period == 0 will not be deleted.
     keep_period: int | None = 5000
+    checkpoint_max_to_keep: int = 100
 
     # If true, will overwrite the checkpoint directory if it already exists.
     overwrite: bool = False
@@ -579,6 +642,10 @@ class TrainConfig:
     def __post_init__(self) -> None:
         if self.resume and self.overwrite:
             raise ValueError("Cannot resume and overwrite at the same time.")
+        if self.gradient_accumulation_steps < 1:
+            raise ValueError("gradient_accumulation_steps must be positive")
+        if self.checkpoint_max_to_keep < 1:
+            raise ValueError("checkpoint_max_to_keep must be positive")
 
 
 # Use `get_config` if you need to get a config by name in your code.
@@ -893,6 +960,110 @@ TrainConfig(
     wandb_enabled=False,       # 先关掉避免阻塞；要开就先 `wandb login` 一次
 ),
     #
+    # Red-block checkpoint: VLM LoRA with a fully trained action expert.
+    TrainConfig(
+        name="pi05_fr3_red_block_123eps_vlm_lora_action_full",
+        model=pi0_config.Pi0Config(
+            pi05=True,
+            action_dim=32,
+            action_horizon=16,
+            paligemma_variant="gemma_2b_lora",
+            action_expert_variant="gemma_300m",
+        ),
+        data=LeRobotFR3DataConfig(
+            repo_id="fr3_insert_red_block_into_green_block_clean_123eps",
+            base_config=DataConfig(prompt_from_task=True),
+            assets=AssetsConfig(assets_dir="models/pi05_droid/assets", asset_id="droid"),
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader("models/pi05_droid/params"),
+        lr_schedule=_optimizer.CosineDecaySchedule(
+            warmup_steps=2_000, peak_lr=5.0e-6, decay_steps=40_000, decay_lr=5.0e-7,
+        ),
+        optimizer=_optimizer.AdamW(
+            b1=0.9, b2=0.95, eps=1e-8, weight_decay=1e-10, clip_gradient_norm=1.0,
+        ),
+        freeze_filter=nnx.Any(
+            pi0_config.Pi0Config(
+                pi05=True,
+                action_dim=32,
+                action_horizon=16,
+                paligemma_variant="gemma_2b_lora",
+                action_expert_variant="gemma_300m",
+            ).get_freeze_filter(),
+            nnx_utils.PathRegex(".*img.*"),
+        ),
+        ema_decay=None,
+        seed=42,
+        batch_size=4,
+        num_workers=2,
+        fsdp_devices=1,
+        num_train_steps=40_000,
+        save_interval=5_000,
+        log_interval=50,
+        keep_period=10_000,
+        wandb_enabled=False,
+    ),
+    # Absolute joint-position policy, based on tea_mem's pure pi05_agilex
+    # recipe. FR3 retains two views and eight physical action dimensions.
+    TrainConfig(
+        name="pi05_fr3_insert_joint_position",
+        model=pi0_config.Pi0Config(
+            pi05=True,
+            action_dim=32,
+            action_horizon=50,
+            max_token_len=200,
+            paligemma_variant="gemma_2b_lora",
+            action_expert_variant="gemma_300m",
+        ),
+        data=LeRobotFR3DataConfig(
+            repo_id="fr3_insert_red_block_into_green_block_clean_123eps_joint_position",
+            base_config=DataConfig(prompt_from_task=True),
+            assets=AssetsConfig(
+                assets_dir="assets/pi05_fr3_insert_joint_position",
+                asset_id="fr3_insert_red_block_into_green_block_clean_123eps_joint_position",
+            ),
+        ),
+        # Start position learning from the original official pi05_base weights.
+        # Never fall back to a DROID or task-finetuned velocity checkpoint.
+        weight_loader=weight_loaders.CheckpointWeightLoader("models/pi05_base/params"),
+        lr_schedule=_optimizer.CosineDecaySchedule(
+            warmup_steps=2_000, peak_lr=5e-5, decay_steps=20_000, decay_lr=5e-6,
+        ),
+        # Full visual training exceeded the local 24 GB GPU during the real
+        # smoke test. Keep the action expert fully trainable and VLM LoRA,
+        # freezing the image encoder as the local memory adaptation to tea_mem.
+        freeze_filter=nnx.Any(
+            pi0_config.Pi0Config(
+                pi05=True, paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m",
+            ).get_freeze_filter(),
+            nnx_utils.PathRegex(".*img.*"),
+        ),
+        ema_decay=None,
+        seed=42,
+        batch_size=1,  # RTX 5090 D v2 has 24 GB; tea_mem uses batch 16.
+        gradient_accumulation_steps=16,
+        num_workers=0,
+        fsdp_devices=1,
+        num_train_steps=30_000,
+        save_interval=1_000,
+        log_interval=10,
+        keep_period=15_000,
+        checkpoint_max_to_keep=2,
+        wandb_enabled=False,
+        policy_metadata={
+            "action_space": "joint_position",
+            "policy_dt": 1.0 / 15.0,
+            "action_dt": 1.0 / 15.0,
+            "action_horizon": 50,
+            "action_dim": 8,
+            "joint7_input_offset_rad": float(FR3_JOINT7_POLICY_OFFSET),
+            "joint7_output_offset_rad": 0.0,
+            "gripper_convention": "closed_fraction",
+            "rtc_enabled": False,
+            "initialization_model": "pi05_base",
+        },
+    ),
+    #
     # ALOHA Sim configs. This config is used to demonstrate how to train on a simple simulated environment.
     #
     TrainConfig(
@@ -942,6 +1113,444 @@ TrainConfig(
         wandb_enabled=False,
     ),
 ]
+
+# The RTC sampler has the same parameter tree as its training counterpart.
+# Keep model shape, data transforms, prompt and normalization assets identical.
+_position_training = next(config for config in _CONFIGS if config.name == "pi05_fr3_insert_joint_position")
+# A server GPU has 96 GB, so restore tea_mem's trainable image encoder and
+# true batch 16 instead of the local 24 GB memory adaptations. Use one GPU
+# while the server's NCCL multi-GPU initialization is unavailable.
+_CONFIGS.append(
+    dataclasses.replace(
+        _position_training,
+        name="pi05_fr3_insert_joint_position_server",
+        freeze_filter=_position_training.model.get_freeze_filter(),
+        batch_size=16,
+        gradient_accumulation_steps=1,
+        fsdp_devices=1,
+        num_workers=4,
+        num_train_steps=20_000,
+        policy_metadata={
+            **_position_training.policy_metadata,
+            "training_recipe": "tea_mem_joint_position_server",
+            "training_image_encoder_frozen": False,
+        },
+    )
+)
+# A separate experiment for genuine full fine-tuning. The existing 20k server
+# recipe uses VLM LoRA, even though its visual encoder and action expert train
+# in full. Do not silently change that checkpoint's parameter structure.
+_position_full_training = dataclasses.replace(
+    _position_training,
+    name="pi05_fr3_insert_joint_position_full_server",
+    model=dataclasses.replace(
+        _position_training.model,
+        paligemma_variant="gemma_2b",
+        action_expert_variant="gemma_300m",
+    ),
+    freeze_filter=nnx.Nothing,
+    batch_size=16,
+    gradient_accumulation_steps=1,
+    fsdp_devices=1,
+    num_workers=4,
+    num_train_steps=40_000,
+    lr_schedule=_optimizer.CosineDecaySchedule(
+        # Optax decay_steps includes warmup: 2k warmup + 38k cosine decay.
+        warmup_steps=2_000, peak_lr=5e-5, decay_steps=40_000, decay_lr=5e-6,
+    ),
+    ema_decay=None,
+    keep_period=10_000,
+    policy_metadata={
+        **_position_training.policy_metadata,
+        "training_recipe": "joint_position_full_finetune_server_40k",
+        "training_image_encoder_frozen": False,
+        "training_vlm_frozen": False,
+        "training_action_expert_frozen": False,
+        "training_uses_lora": False,
+        "training_num_steps": 40_000,
+    },
+)
+_CONFIGS.append(_position_full_training)
+_CONFIGS.append(
+    dataclasses.replace(
+        _position_full_training,
+        name="pi05_fr3_insert_joint_position_full_rtc",
+        model=_rtc_config.Pi0RTCConfig(
+            **{field.name: getattr(_position_full_training.model, field.name)
+               for field in dataclasses.fields(pi0_config.Pi0Config)}
+        ),
+        policy_metadata={**_position_full_training.policy_metadata, "rtc_enabled": True},
+    )
+)
+_CONFIGS.append(
+    dataclasses.replace(
+        _position_training,
+        name="pi05_fr3_insert_joint_position_rtc",
+        model=_rtc_config.Pi0RTCConfig(
+            **{field.name: getattr(_position_training.model, field.name) for field in dataclasses.fields(pi0_config.Pi0Config)}
+        ),
+        policy_metadata={**_position_training.policy_metadata, "rtc_enabled": True},
+    )
+)
+
+# Cartesian outputs are a separate action contract from both FR3 velocity and
+# joint-position policies. The two observed camera views and raw-joint input
+# convention remain unchanged. Server memory permits the original trainable
+# visual encoder recipe rather than the local 24 GB adaptation.
+_cartesian_model = pi0_config.Pi0Config(
+    pi05=True,
+    action_dim=32,
+    action_horizon=50,
+    max_token_len=200,
+    paligemma_variant="gemma_2b_lora",
+    action_expert_variant="gemma_300m",
+)
+_CONFIGS.append(
+    TrainConfig(
+        name="pi05_fr3_insert_cartesian_flange_server",
+        model=_cartesian_model,
+        data=LeRobotFR3CartesianDataConfig(
+            repo_id="fr3_insert_red_block_into_green_block_clean_123eps_cartesian_flange",
+            base_config=DataConfig(prompt_from_task=True),
+            assets=AssetsConfig(
+                assets_dir="assets/pi05_fr3_insert_cartesian_flange",
+                asset_id="fr3_insert_red_block_into_green_block_clean_123eps_cartesian_flange",
+            ),
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader("models/pi05_base/params"),
+        lr_schedule=_optimizer.CosineDecaySchedule(
+            warmup_steps=2_000, peak_lr=5e-5, decay_steps=20_000, decay_lr=5e-6,
+        ),
+        freeze_filter=_cartesian_model.get_freeze_filter(),
+        ema_decay=None,
+        seed=42,
+        batch_size=8,
+        gradient_accumulation_steps=1,
+        num_workers=4,
+        fsdp_devices=1,
+        num_train_steps=20_000,
+        save_interval=1_000,
+        log_interval=10,
+        keep_period=10_000,
+        checkpoint_max_to_keep=2,
+        wandb_enabled=False,
+        policy_metadata={
+            "action_space": "absolute_cartesian_pose",
+            "pose_kind": "nominal_model_base_to_flange_fk",
+            "base_frame": "fr3_link0",
+            "target_frame": "fr3_link8",
+            "position_units": "m",
+            "orientation": "quaternion_xyzw",
+            "observation_state": "joint_position_plus_gripper",
+            "dataset_observation_column": "observation.joint_state",
+            "policy_dt": 1.0 / 15.0,
+            "action_dt": 1.0 / 15.0,
+            "action_horizon": 50,
+            "action_dim": 8,
+            "joint7_input_offset_rad": float(FR3_JOINT7_POLICY_OFFSET),
+            "joint7_output_offset_rad": 0.0,
+            "gripper_convention": "closed_fraction",
+            "rtc_enabled": False,
+            "initialization_model": "pi05_base",
+            "training_recipe": "cartesian_flange_vlm_lora_action_full_server",
+            "training_image_encoder_frozen": False,
+        },
+    )
+)
+
+# Separate 40k experiment: full action expert, language and image LoRA.
+# Keep the previous Cartesian 20k parameter tree and checkpoints unchanged.
+_cartesian_lora40k_model = dataclasses.replace(
+    _cartesian_model, image_lora_rank=16, image_lora_alpha=16.0,
+)
+_cartesian_lora40k_training = dataclasses.replace(
+    next(config for config in _CONFIGS if config.name == "pi05_fr3_insert_cartesian_flange_server"),
+    name="pi05_fr3_insert_cartesian_flange_vlm_lora_action_full_40k",
+    model=_cartesian_lora40k_model,
+    freeze_filter=nnx.Any(
+        _cartesian_lora40k_model.get_freeze_filter(),
+        nnx.All(nnx_utils.PathRegex(".*img.*"), nnx.Not(nnx_utils.PathRegex(".*lora.*"))),
+    ),
+    num_train_steps=40_000,
+    lr_schedule=_optimizer.CosineDecaySchedule(
+        warmup_steps=2_000, peak_lr=5e-5, decay_steps=40_000, decay_lr=5e-6,
+    ),
+    policy_metadata={
+        **next(config for config in _CONFIGS if config.name == "pi05_fr3_insert_cartesian_flange_server").policy_metadata,
+        "training_recipe": "cartesian_flange_language_image_lora_action_full_40k",
+        "training_image_encoder_frozen": False,
+        "training_image_backbone_frozen": True,
+        "training_language_backbone_frozen": True,
+        "training_action_expert_full": True,
+        "image_lora_rank": 16,
+        "image_lora_alpha": 16.0,
+        "language_lora_rank": 16,
+        "optimizer_updates": 40_000,
+    },
+)
+_CONFIGS.append(_cartesian_lora40k_training)
+
+# Independent joint-angle 40k experiment: keep the absolute hardware-joint
+# labels and their own normalization, with LoRA in both perception backbones.
+_position_lora40k_model = dataclasses.replace(
+    _position_training.model, image_lora_rank=16, image_lora_alpha=16.0,
+)
+_position_lora40k_training = dataclasses.replace(
+    _position_training,
+    name="pi05_fr3_insert_joint_position_vlm_lora_action_full_40k",
+    model=_position_lora40k_model,
+    freeze_filter=nnx.Any(
+        _position_lora40k_model.get_freeze_filter(),
+        nnx.All(nnx_utils.PathRegex(".*img.*"), nnx.Not(nnx_utils.PathRegex(".*lora.*"))),
+    ),
+    batch_size=8,
+    gradient_accumulation_steps=1,
+    fsdp_devices=1,
+    num_workers=4,
+    num_train_steps=40_000,
+    keep_period=10_000,
+    ema_decay=None,
+    lr_schedule=_optimizer.CosineDecaySchedule(
+        warmup_steps=2_000, peak_lr=5e-5, decay_steps=40_000, decay_lr=5e-6,
+    ),
+    policy_metadata={
+        **_position_training.policy_metadata,
+        "training_recipe": "joint_position_language_image_lora_action_full_40k",
+        "training_image_encoder_frozen": False,
+        "training_image_backbone_frozen": True,
+        "training_language_backbone_frozen": True,
+        "training_action_expert_full": True,
+        "image_lora_rank": 16,
+        "image_lora_alpha": 16.0,
+        "language_lora_rank": 16,
+        "optimizer_updates": 40_000,
+    },
+)
+_CONFIGS.append(_position_lora40k_training)
+_CONFIGS.append(
+    dataclasses.replace(
+        _position_lora40k_training,
+        name="pi05_fr3_insert_joint_position_vlm_lora_action_full_40k_rtc",
+        model=_rtc_config.Pi0RTCConfig(
+            **{field.name: getattr(_position_lora40k_model, field.name)
+               for field in dataclasses.fields(pi0_config.Pi0Config)}
+        ),
+        policy_metadata={**_position_lora40k_training.policy_metadata, "rtc_enabled": True},
+    )
+)
+
+# New Cartesian experiment: full SigLIP and action expert, language-only LoRA.
+# Keep all earlier 20k/40k recipes and their parameter trees unchanged.
+_cartesian_vision_full40k_model = dataclasses.replace(
+    _cartesian_model, image_lora_rank=0,
+)
+_cartesian_vision_full40k_training = dataclasses.replace(
+    next(config for config in _CONFIGS if config.name == "pi05_fr3_insert_cartesian_flange_server"),
+    name="pi05_fr3_insert_cartesian_flange_vision_full_action_full_language_lora_40k",
+    model=_cartesian_vision_full40k_model,
+    freeze_filter=_cartesian_vision_full40k_model.get_freeze_filter(),
+    batch_size=8,
+    gradient_accumulation_steps=1,
+    fsdp_devices=1,
+    num_workers=4,
+    num_train_steps=40_000,
+    keep_period=10_000,
+    ema_decay=None,
+    lr_schedule=_optimizer.CosineDecaySchedule(
+        warmup_steps=2_000, peak_lr=5e-5, decay_steps=40_000, decay_lr=5e-6,
+    ),
+    policy_metadata={
+        **next(config for config in _CONFIGS if config.name == "pi05_fr3_insert_cartesian_flange_server").policy_metadata,
+        "training_recipe": "cartesian_flange_vision_full_action_full_language_lora_40k",
+        "training_image_encoder_frozen": False,
+        "training_image_backbone_frozen": False,
+        "training_image_encoder_full": True,
+        "training_language_backbone_frozen": True,
+        "training_action_expert_full": True,
+        "image_lora_rank": 0,
+        "language_lora_rank": 16,
+        "optimizer_updates": 40_000,
+    },
+)
+_CONFIGS.append(_cartesian_vision_full40k_training)
+
+# FIRe preparation: DROID initialization with seven trained action dimensions and eight wire channels.
+# FIRe publishes its serving/residual loop, not a VLA SFT training recipe.
+_fire_model = pi0_config.Pi0Config(
+    pi05=True, action_dim=32, action_horizon=15, max_token_len=200,
+    paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m",
+    image_lora_rank=0,
+)
+_CONFIGS.append(
+    TrainConfig(
+        name="pi05_fr3_fire_delta7_droid_vision_full_action_full_language_lora_40k",
+        model=_fire_model,
+        data=LeRobotFR3FIReDataConfig(
+            repo_id="fr3_insert_red_block_into_green_block_clean_123eps_fire_eef_delta7",
+            base_config=DataConfig(prompt_from_task=True),
+            assets=AssetsConfig(
+                assets_dir="assets/pi05_fr3_fire_delta7",
+                asset_id="fr3_insert_red_block_into_green_block_clean_123eps_fire_eef_delta7",
+            ),
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader("models/pi05_droid/params"),
+        freeze_filter=_fire_model.get_freeze_filter(),
+        lr_schedule=_optimizer.CosineDecaySchedule(
+            warmup_steps=2_000, peak_lr=5e-5, decay_steps=40_000, decay_lr=5e-6,
+        ),
+        ema_decay=None, seed=42, batch_size=8, gradient_accumulation_steps=1,
+        num_workers=4, fsdp_devices=1, num_train_steps=40_000,
+        save_interval=1_000, keep_period=10_000, checkpoint_max_to_keep=2,
+        log_interval=10, wandb_enabled=False,
+        policy_metadata={
+            "action_space": "fire_eef_relative_pose_delta_gripper",
+            "action_dim": 7, "wire_action_dim": 8, "model_action_dim": 32, "action_horizon": 15,
+            "last_output_padding_zero": True, "padding_dimensions_excluded_from_loss": True,
+            "action_anchor": "single_request_observation_pose_for_entire_chunk",
+            "translation_frame": "observation_eef_local",
+            "translation_scale_m": 0.05,
+            "rotation_representation": "relative_euler_xyz_rad",
+            "policy_dt": 1.0 / 15.0, "action_dt": 1.0 / 15.0,
+            "base_frame": "fr3_link0", "target_frame": "fr3_link8",
+            "pose_kind": "nominal_model_base_to_flange_fk",
+            "state_layout": "xyz_quaternion_wxyz_two_derived_finger_positions",
+            "state_dim": 9, "tool_transform_applied": False,
+            "finger_positions_source": "derived_from_original_closed_fraction_and_0.08m_max_width",
+            "third_camera_recorded": False, "historical_force_recorded": False,
+            "gripper_action_included": True, "gripper_convention": "closed_fraction",
+            "dataset_phase": "all", "rtc_enabled": False,
+            "initialization_model": "pi05_droid",
+            "training_recipe": "fire_droid_delta7_vision_full_action_full_language_lora_40k",
+            "training_image_encoder_full": True, "training_action_expert_full": True,
+            "training_language_backbone_frozen": True, "image_lora_rank": 0,
+            "language_lora_rank": 16, "optimizer_updates": 40_000,
+            "fire_reference_commit": "8a7f52cc2eb8bb0c2f27e49e6e18f22d6887e733",
+            "fire_execution_chunk_size": 8, "fire_prefetch_after_steps": 4,
+            "training_stage": "vla_sft_preparation_for_force_informed_residual",
+        },
+    )
+)
+
+# Absolute hardware joint-angle control from official DROID, independent of
+# the FIRe relative-pose experiment running on the other GPU.
+_joint_droid_model = dataclasses.replace(
+    _position_training.model, action_horizon=15, image_lora_rank=0,
+)
+_joint_droid_training = dataclasses.replace(
+    _position_training,
+    name="pi05_fr3_insert_joint_position_droid_vision_full_action_full_language_lora_40k",
+    model=_joint_droid_model,
+    data=dataclasses.replace(
+        _position_training.data,
+        assets=AssetsConfig(
+            assets_dir="assets/pi05_fr3_joint_droid_h15",
+            asset_id="fr3_insert_red_block_into_green_block_clean_123eps_joint_position",
+        ),
+    ),
+    weight_loader=weight_loaders.CheckpointWeightLoader("models/pi05_droid/params"),
+    freeze_filter=_joint_droid_model.get_freeze_filter(),
+    batch_size=8, gradient_accumulation_steps=1, num_workers=4, fsdp_devices=1,
+    num_train_steps=40_000, keep_period=10_000, ema_decay=None,
+    lr_schedule=_optimizer.CosineDecaySchedule(
+        warmup_steps=2_000, peak_lr=5e-5, decay_steps=40_000, decay_lr=5e-6,
+    ),
+    policy_metadata={
+        **_position_training.policy_metadata,
+        "action_horizon": 15, "action_dim": 8, "wire_action_dim": 8,
+        "model_action_dim": 32, "joint_action_units": "raw_hardware_radians",
+        "initialization_model": "pi05_droid",
+        "training_recipe": "joint_droid_vision_full_action_full_language_lora_40k",
+        "training_image_encoder_full": True, "training_action_expert_full": True,
+        "training_language_backbone_frozen": True, "image_lora_rank": 0,
+        "language_lora_rank": 16, "optimizer_updates": 40_000,
+    },
+)
+_CONFIGS.append(_joint_droid_training)
+_CONFIGS.append(
+    dataclasses.replace(
+        _joint_droid_training,
+        name=_joint_droid_training.name + "_rtc",
+        model=_rtc_config.Pi0RTCConfig(
+            **{field.name: getattr(_joint_droid_model, field.name)
+               for field in dataclasses.fields(pi0_config.Pi0Config)}
+        ),
+        policy_metadata={**_joint_droid_training.policy_metadata, "rtc_enabled": True},
+    )
+)
+
+# DROID-initialized Cartesian H15 experiment; retain the original base/H50 runs.
+_cartesian_droid_model = dataclasses.replace(
+    _cartesian_vision_full40k_model, action_horizon=15,
+)
+_cartesian_droid_training = dataclasses.replace(
+    _cartesian_vision_full40k_training,
+    name="pi05_fr3_insert_cartesian_flange_droid_vision_full_action_full_language_lora_40k",
+    model=_cartesian_droid_model,
+    data=dataclasses.replace(
+        _cartesian_vision_full40k_training.data,
+        assets=AssetsConfig(
+            assets_dir="assets/pi05_fr3_cartesian_droid_h15",
+            asset_id="fr3_insert_red_block_into_green_block_clean_123eps_cartesian_flange",
+        ),
+    ),
+    weight_loader=weight_loaders.CheckpointWeightLoader("models/pi05_droid/params"),
+    freeze_filter=_cartesian_droid_model.get_freeze_filter(),
+    policy_metadata={
+        **_cartesian_vision_full40k_training.policy_metadata,
+        "action_horizon": 15, "action_dim": 8, "wire_action_dim": 8,
+        "model_action_dim": 32, "initialization_model": "pi05_droid",
+        "training_recipe": "cartesian_flange_droid_vision_full_action_full_language_lora_40k",
+    },
+)
+_CONFIGS.append(_cartesian_droid_training)
+_CONFIGS.append(
+    dataclasses.replace(
+        _cartesian_droid_training,
+        name=_cartesian_droid_training.name + "_rtc",
+        model=_rtc_config.Pi0RTCConfig(
+            **{field.name: getattr(_cartesian_droid_model, field.name)
+               for field in dataclasses.fields(pi0_config.Pi0Config)}
+        ),
+        policy_metadata={**_cartesian_droid_training.policy_metadata, "rtc_enabled": True},
+    )
+)
+
+# Independent Cartesian-state experiment: the same H15 Cartesian action labels
+# now condition on observation.state, with their own state normalization assets.
+# Initialize from official pi05_droid rather than any previous FR3 fine-tune.
+_cartesian_pose_state_droid_training = dataclasses.replace(
+    _cartesian_droid_training,
+    name="pi05_fr3_insert_cartesian_pose_state_droid_vision_full_action_full_language_lora_40k",
+    data=LeRobotFR3CartesianPoseStateDataConfig(
+        repo_id=_cartesian_droid_training.data.repo_id,
+        base_config=DataConfig(prompt_from_task=True),
+        assets=AssetsConfig(
+            assets_dir="assets/pi05_fr3_cartesian_pose_state_droid_h15",
+            asset_id=_cartesian_droid_training.data.assets.asset_id,
+        ),
+    ),
+    policy_metadata={
+        **_cartesian_droid_training.policy_metadata,
+        "observation_state": "cartesian_pose_plus_gripper",
+        "dataset_observation_column": "observation.state",
+        "state_layout": "xyz_quaternion_xyzw_gripper_closed_fraction",
+        "state_dim": 8,
+        "state_base_frame": "fr3_link0",
+        "state_target_frame": "fr3_link8",
+        "state_position_units": "m",
+        "state_orientation": "quaternion_xyzw",
+        "state_pose_kind": "nominal_model_base_to_flange_fk",
+        "state_gripper_convention": "closed_fraction",
+        "policy_observation_pose_key": "observation/cartesian_pose",
+        "policy_observation_gripper_key": "observation/gripper_position",
+        "joint7_input_offset_rad": 0.0,
+        "joint7_output_offset_rad": 0.0,
+        "tool_transform_applied": False,
+        "training_recipe": "cartesian_pose_state_droid_vision_full_action_full_language_lora_40k",
+        "optimizer_updates": 40_000,
+    },
+)
+_CONFIGS.append(_cartesian_pose_state_droid_training)
 
 if len({config.name for config in _CONFIGS}) != len(_CONFIGS):
     raise ValueError("Config names must be unique.")

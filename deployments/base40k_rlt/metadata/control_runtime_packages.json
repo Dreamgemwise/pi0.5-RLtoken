@@ -1,0 +1,692 @@
+[
+  {
+    "name": "_openmp_mutex",
+    "version": "4.5",
+    "build": "20_gnu"
+  },
+  {
+    "name": "_x86_64-microarch-level",
+    "version": "3",
+    "build": "3_x86_64_v3"
+  },
+  {
+    "name": "ampl-asl",
+    "version": "1.0.0",
+    "build": "h5888daf_2"
+  },
+  {
+    "name": "assimp",
+    "version": "5.4.3",
+    "build": "hecf2907_1"
+  },
+  {
+    "name": "binutils",
+    "version": "2.45.1",
+    "build": "default_h4852527_102"
+  },
+  {
+    "name": "binutils_impl_linux-64",
+    "version": "2.45.1",
+    "build": "default_hfdba357_102"
+  },
+  {
+    "name": "binutils_linux-64",
+    "version": "2.45.1",
+    "build": "default_h4852527_102"
+  },
+  {
+    "name": "bzip2",
+    "version": "1.0.8",
+    "build": "hda65f42_9"
+  },
+  {
+    "name": "c-ares",
+    "version": "1.34.6",
+    "build": "hb03c661_0"
+  },
+  {
+    "name": "c-compiler",
+    "version": "1.11.0",
+    "build": "h4d9bdce_0"
+  },
+  {
+    "name": "ca-certificates",
+    "version": "2026.4.22",
+    "build": "hbd8a1cb_0"
+  },
+  {
+    "name": "casadi",
+    "version": "3.7.0",
+    "build": "py39hfa75d24_4"
+  },
+  {
+    "name": "cli11",
+    "version": "2.6.2",
+    "build": "h54a6638_0"
+  },
+  {
+    "name": "cmake",
+    "version": "4.3.2",
+    "build": "hc85cc9f_0"
+  },
+  {
+    "name": "coal",
+    "version": "3.0.1",
+    "build": "hf3d152e_3"
+  },
+  {
+    "name": "coal-python",
+    "version": "3.0.1",
+    "build": "py39h6bc7560_3"
+  },
+  {
+    "name": "conda-gcc-specs",
+    "version": "14.3.0",
+    "build": "he8ccf15_18"
+  },
+  {
+    "name": "console_bridge",
+    "version": "1.0.2",
+    "build": "h924138e_1"
+  },
+  {
+    "name": "cppzmq",
+    "version": "4.11.0",
+    "build": "hbe92c44_0"
+  },
+  {
+    "name": "cxx-compiler",
+    "version": "1.11.0",
+    "build": "hfcd1e18_0"
+  },
+  {
+    "name": "eigen",
+    "version": "3.4.0",
+    "build": "h54a6638_2"
+  },
+  {
+    "name": "eigenpy",
+    "version": "3.11.0",
+    "build": "np2py39h211f520_1"
+  },
+  {
+    "name": "elfutils",
+    "version": "0.194",
+    "build": "h849f50c_0"
+  },
+  {
+    "name": "fmt",
+    "version": "12.1.0",
+    "build": "hff5e90c_0"
+  },
+  {
+    "name": "gcc",
+    "version": "14.3.0",
+    "build": "h0dff253_18"
+  },
+  {
+    "name": "gcc_impl_linux-64",
+    "version": "14.3.0",
+    "build": "hbdf3cc3_18"
+  },
+  {
+    "name": "gcc_linux-64",
+    "version": "14.3.0",
+    "build": "h50e9bb6_24"
+  },
+  {
+    "name": "gmp",
+    "version": "6.3.0",
+    "build": "hac33072_2"
+  },
+  {
+    "name": "gnutls",
+    "version": "3.8.13",
+    "build": "h18acefa_0"
+  },
+  {
+    "name": "gxx",
+    "version": "14.3.0",
+    "build": "h76987e4_18"
+  },
+  {
+    "name": "gxx_impl_linux-64",
+    "version": "14.3.0",
+    "build": "h2185e75_18"
+  },
+  {
+    "name": "gxx_linux-64",
+    "version": "14.3.0",
+    "build": "h8a413ad_24"
+  },
+  {
+    "name": "hpp-fcl",
+    "version": "3.0.1",
+    "build": "pyhd3e5650_1"
+  },
+  {
+    "name": "icu",
+    "version": "75.1",
+    "build": "he02047a_0"
+  },
+  {
+    "name": "ipopt",
+    "version": "3.14.19",
+    "build": "h0804adb_0"
+  },
+  {
+    "name": "kernel-headers_linux-64",
+    "version": "6.12.0",
+    "build": "he073ed8_6"
+  },
+  {
+    "name": "keyutils",
+    "version": "1.6.3",
+    "build": "hb9d3cd8_0"
+  },
+  {
+    "name": "krb5",
+    "version": "1.22.2",
+    "build": "ha1258a1_0"
+  },
+  {
+    "name": "ld_impl_linux-64",
+    "version": "2.45.1",
+    "build": "default_hbd61a6d_102"
+  },
+  {
+    "name": "libarchive",
+    "version": "3.8.7",
+    "build": "gpl_hc2c16d8_100"
+  },
+  {
+    "name": "libblas",
+    "version": "3.11.0",
+    "build": "6_h4a7cf45_openblas"
+  },
+  {
+    "name": "libblasfeo",
+    "version": "0.1.4.2",
+    "build": "had105d5_300"
+  },
+  {
+    "name": "libboost",
+    "version": "1.88.0",
+    "build": "hed09d94_1"
+  },
+  {
+    "name": "libboost-devel",
+    "version": "1.88.0",
+    "build": "hfcd1e18_1"
+  },
+  {
+    "name": "libboost-headers",
+    "version": "1.88.0",
+    "build": "ha770c72_1"
+  },
+  {
+    "name": "libboost-python",
+    "version": "1.88.0",
+    "build": "py39h040329f_1"
+  },
+  {
+    "name": "libboost-python-devel",
+    "version": "1.88.0",
+    "build": "py39hf0d4527_1"
+  },
+  {
+    "name": "libcblas",
+    "version": "3.11.0",
+    "build": "6_h0358290_openblas"
+  },
+  {
+    "name": "libcoal",
+    "version": "3.0.1",
+    "build": "h969b668_3"
+  },
+  {
+    "name": "libcurl",
+    "version": "8.20.0",
+    "build": "hcf29cc6_0"
+  },
+  {
+    "name": "libedit",
+    "version": "3.1.20250104",
+    "build": "pl5321h7949ede_0"
+  },
+  {
+    "name": "libev",
+    "version": "4.33",
+    "build": "hd590300_2"
+  },
+  {
+    "name": "libexpat",
+    "version": "2.8.0",
+    "build": "hecca717_0"
+  },
+  {
+    "name": "libfatrop",
+    "version": "0.0.4",
+    "build": "h5888daf_1"
+  },
+  {
+    "name": "libffi",
+    "version": "3.5.2",
+    "build": "h3435931_0"
+  },
+  {
+    "name": "libgcc",
+    "version": "15.2.0",
+    "build": "he0feb66_18"
+  },
+  {
+    "name": "libgcc-devel_linux-64",
+    "version": "14.3.0",
+    "build": "hf649bbc_118"
+  },
+  {
+    "name": "libgcc-ng",
+    "version": "15.2.0",
+    "build": "h69a702a_18"
+  },
+  {
+    "name": "libgfortran",
+    "version": "15.2.0",
+    "build": "h69a702a_18"
+  },
+  {
+    "name": "libgfortran-ng",
+    "version": "15.2.0",
+    "build": "h69a702a_18"
+  },
+  {
+    "name": "libgfortran5",
+    "version": "15.2.0",
+    "build": "h68bc16d_18"
+  },
+  {
+    "name": "libgomp",
+    "version": "15.2.0",
+    "build": "he0feb66_18"
+  },
+  {
+    "name": "libgz-cmake3",
+    "version": "3.5.5",
+    "build": "h54a6638_0"
+  },
+  {
+    "name": "libgz-cmake4",
+    "version": "4.2.0",
+    "build": "h54a6638_1"
+  },
+  {
+    "name": "libgz-math7",
+    "version": "7.5.2",
+    "build": "h54a6638_2"
+  },
+  {
+    "name": "libgz-tools",
+    "version": "2.0.3",
+    "build": "h54a6638_1"
+  },
+  {
+    "name": "libgz-utils2",
+    "version": "2.2.1",
+    "build": "h54a6638_2"
+  },
+  {
+    "name": "libhwloc",
+    "version": "2.12.1",
+    "build": "default_hafda6a7_1003"
+  },
+  {
+    "name": "libiconv",
+    "version": "1.18",
+    "build": "h3b78370_2"
+  },
+  {
+    "name": "libidn2",
+    "version": "2.3.8",
+    "build": "hfac485b_1"
+  },
+  {
+    "name": "liblapack",
+    "version": "3.11.0",
+    "build": "6_h47877c9_openblas"
+  },
+  {
+    "name": "liblzma",
+    "version": "5.8.3",
+    "build": "hb03c661_0"
+  },
+  {
+    "name": "liblzma-devel",
+    "version": "5.8.3",
+    "build": "hb03c661_0"
+  },
+  {
+    "name": "libmicrohttpd",
+    "version": "1.0.2",
+    "build": "hc2fc477_0"
+  },
+  {
+    "name": "libnghttp2",
+    "version": "1.68.1",
+    "build": "h877daf1_0"
+  },
+  {
+    "name": "libnsl",
+    "version": "2.0.1",
+    "build": "hb9d3cd8_1"
+  },
+  {
+    "name": "libopenblas",
+    "version": "0.3.32",
+    "build": "pthreads_h94d23a6_0"
+  },
+  {
+    "name": "libosqp",
+    "version": "1.0.0",
+    "build": "np2py312h1a77e3e_2"
+  },
+  {
+    "name": "libqdldl",
+    "version": "0.1.8",
+    "build": "h3f2d84a_1"
+  },
+  {
+    "name": "libsanitizer",
+    "version": "14.3.0",
+    "build": "h8f1669f_18"
+  },
+  {
+    "name": "libscotch",
+    "version": "7.0.4",
+    "build": "h2fe6a88_5"
+  },
+  {
+    "name": "libsdformat14",
+    "version": "14.8.0",
+    "build": "py310hde68ca4_2"
+  },
+  {
+    "name": "libsodium",
+    "version": "1.0.21",
+    "build": "h280c20c_3"
+  },
+  {
+    "name": "libspral",
+    "version": "2025.05.20",
+    "build": "hfabd9d1_1"
+  },
+  {
+    "name": "libsqlite",
+    "version": "3.53.1",
+    "build": "h0c1763c_0"
+  },
+  {
+    "name": "libssh2",
+    "version": "1.11.1",
+    "build": "hcf80075_0"
+  },
+  {
+    "name": "libstdcxx",
+    "version": "15.2.0",
+    "build": "h934c35e_18"
+  },
+  {
+    "name": "libstdcxx-devel_linux-64",
+    "version": "14.3.0",
+    "build": "h9f08a49_118"
+  },
+  {
+    "name": "libstdcxx-ng",
+    "version": "15.2.0",
+    "build": "hdf11a46_18"
+  },
+  {
+    "name": "libtasn1",
+    "version": "4.21.0",
+    "build": "hb03c661_0"
+  },
+  {
+    "name": "libunistring",
+    "version": "0.9.10",
+    "build": "h7f98852_0"
+  },
+  {
+    "name": "libuuid",
+    "version": "2.42",
+    "build": "h5347b49_0"
+  },
+  {
+    "name": "libuv",
+    "version": "1.51.0",
+    "build": "hb03c661_1"
+  },
+  {
+    "name": "libxcrypt",
+    "version": "4.4.36",
+    "build": "hd590300_1"
+  },
+  {
+    "name": "libxml2-16",
+    "version": "2.15.1",
+    "build": "ha9997c6_0"
+  },
+  {
+    "name": "libxml2",
+    "version": "2.15.1",
+    "build": "h26afc86_0"
+  },
+  {
+    "name": "libzlib",
+    "version": "1.3.2",
+    "build": "h25fd6f3_2"
+  },
+  {
+    "name": "lz4-c",
+    "version": "1.10.0",
+    "build": "h5888daf_1"
+  },
+  {
+    "name": "lzo",
+    "version": "2.10",
+    "build": "h280c20c_1002"
+  },
+  {
+    "name": "metis",
+    "version": "5.1.0",
+    "build": "hd0bcaf9_1007"
+  },
+  {
+    "name": "msgpack-cxx",
+    "version": "7.0.0",
+    "build": "h2285874_1"
+  },
+  {
+    "name": "mumps-include",
+    "version": "5.7.3",
+    "build": "h82cca05_10"
+  },
+  {
+    "name": "mumps-seq",
+    "version": "5.7.3",
+    "build": "h27a6a8b_0"
+  },
+  {
+    "name": "ncurses",
+    "version": "6.6",
+    "build": "hdb14827_0"
+  },
+  {
+    "name": "nettle",
+    "version": "3.10.1",
+    "build": "h4a9d5aa_0"
+  },
+  {
+    "name": "ninja",
+    "version": "1.13.2",
+    "build": "h171cf75_0"
+  },
+  {
+    "name": "numpy",
+    "version": "2.0.2",
+    "build": "py39h9cb892a_1"
+  },
+  {
+    "name": "octomap",
+    "version": "1.10.0",
+    "build": "h84d6215_0"
+  },
+  {
+    "name": "openssl",
+    "version": "3.6.2",
+    "build": "h35e630c_0"
+  },
+  {
+    "name": "p11-kit",
+    "version": "0.26.2",
+    "build": "h3435931_0"
+  },
+  {
+    "name": "pinocchio",
+    "version": "3.7.0",
+    "build": "py39h98ca88a_1"
+  },
+  {
+    "name": "pip",
+    "version": "25.2",
+    "build": "pyh8b19718_0"
+  },
+  {
+    "name": "pkg-config",
+    "version": "0.29.2",
+    "build": "h4bc722e_1009"
+  },
+  {
+    "name": "poco",
+    "version": "1.15.2",
+    "build": "hc403b36_0"
+  },
+  {
+    "name": "python",
+    "version": "3.9.23",
+    "build": "hc30ae73_0_cpython"
+  },
+  {
+    "name": "python_abi",
+    "version": "3.9",
+    "build": "8_cp39"
+  },
+  {
+    "name": "qhull",
+    "version": "2020.2",
+    "build": "h434a139_5"
+  },
+  {
+    "name": "qhull-static",
+    "version": "2020.2",
+    "build": "h434a139_5"
+  },
+  {
+    "name": "readline",
+    "version": "8.3",
+    "build": "h853b02a_0"
+  },
+  {
+    "name": "rhash",
+    "version": "1.4.6",
+    "build": "hb9d3cd8_1"
+  },
+  {
+    "name": "ruby",
+    "version": "4.0.2",
+    "build": "h95e6935_0"
+  },
+  {
+    "name": "scipy",
+    "version": "1.13.1",
+    "build": "py39haf93ffa_0"
+  },
+  {
+    "name": "setuptools",
+    "version": "80.9.0",
+    "build": "pyhff2d567_0"
+  },
+  {
+    "name": "sysroot_linux-64",
+    "version": "2.39",
+    "build": "hc4b9eeb_6"
+  },
+  {
+    "name": "tinyxml2",
+    "version": "11.0.0",
+    "build": "h3f2d84a_0"
+  },
+  {
+    "name": "tk",
+    "version": "8.6.13",
+    "build": "noxft_h366c992_103"
+  },
+  {
+    "name": "tzdata",
+    "version": "2025c",
+    "build": "hc9c84f9_1"
+  },
+  {
+    "name": "unixodbc",
+    "version": "2.3.14",
+    "build": "h69e2008_0"
+  },
+  {
+    "name": "urdfdom",
+    "version": "4.0.1",
+    "build": "h8631160_4"
+  },
+  {
+    "name": "urdfdom_headers",
+    "version": "1.1.2",
+    "build": "h84d6215_0"
+  },
+  {
+    "name": "wheel",
+    "version": "0.45.1",
+    "build": "pyhd8ed1ab_1"
+  },
+  {
+    "name": "xz",
+    "version": "5.8.3",
+    "build": "ha02ee65_0"
+  },
+  {
+    "name": "xz-gpl-tools",
+    "version": "5.8.3",
+    "build": "ha02ee65_0"
+  },
+  {
+    "name": "xz-tools",
+    "version": "5.8.3",
+    "build": "hb03c661_0"
+  },
+  {
+    "name": "yaml",
+    "version": "0.2.5",
+    "build": "h280c20c_3"
+  },
+  {
+    "name": "zeromq",
+    "version": "4.3.5",
+    "build": "h41580af_10"
+  },
+  {
+    "name": "zlib",
+    "version": "1.3.2",
+    "build": "h25fd6f3_2"
+  },
+  {
+    "name": "zstd",
+    "version": "1.5.7",
+    "build": "hb78ec9c_6"
+  }
+]

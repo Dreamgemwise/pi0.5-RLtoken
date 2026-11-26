@@ -93,6 +93,7 @@ class ZedStream:
 
         self._lock = threading.Lock()
         self._frame: np.ndarray | None = None
+        self._frame_received_monotonic: float | None = None
         self._stop = threading.Event()
         self._thr = threading.Thread(target=self._loop, daemon=True)
         self._thr.start()
@@ -106,6 +107,8 @@ class ZedStream:
                     time.sleep(0.01)
                     continue
 
+                # Host receive time after read(), not hardware exposure time.
+                received_monotonic = time.monotonic()
                 if frame.ndim != 3 or frame.shape[2] < 3:
                     logging.debug("zed uvc frame has unexpected shape: %s", frame.shape)
                     continue
@@ -123,12 +126,23 @@ class ZedStream:
                 img = mono[:, :, :3][:, :, ::-1].copy()
                 with self._lock:
                     self._frame = img
+                    self._frame_received_monotonic = received_monotonic
             except Exception as e:  # noqa: BLE001
                 logging.debug("zed uvc frame read failed (%s): %s", self._source, e)
 
     def latest(self) -> np.ndarray | None:
         with self._lock:
             return None if self._frame is None else self._frame.copy()
+
+    def latest_with_timestamp(self) -> tuple[np.ndarray | None, float | None]:
+        """Return a frame copy and its host monotonic receive time atomically.
+
+        Read failures preserve both cached values. This timestamp detects a
+        stalled stream; it does not measure exposure time or camera sync.
+        """
+        with self._lock:
+            return (None if self._frame is None else self._frame.copy(),
+                    self._frame_received_monotonic)
 
     def close(self) -> None:
         self._stop.set()

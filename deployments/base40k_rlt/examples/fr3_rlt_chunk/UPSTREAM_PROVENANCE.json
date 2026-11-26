@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/Yyshadow/openpi-RLT",
+  "commit": "c1e40ac360185778c98cf20da2820e22d2d415e7",
+  "upstream_file": "rlt_online_rl/src/rlt_online_rl/networks.py",
+  "local_file": "upstream_networks.py",
+  "copy_kind": "verbatim",
+  "license": "Apache-2.0; see UPSTREAM_LICENSE",
+  "adaptation": "FR3 absolute pose8 quantile normalization; C10 chunks at 15Hz; direct actor output; full chunk TD and Base reference regularization."
+}

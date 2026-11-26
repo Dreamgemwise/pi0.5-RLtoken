@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures as futures
 import dataclasses
+import json
 import logging
 from typing import TYPE_CHECKING, Protocol
 
@@ -20,7 +21,8 @@ if TYPE_CHECKING:
 
 
 def initialize_checkpoint_dir(
-    checkpoint_dir: epath.Path | str, *, keep_period: int | None, overwrite: bool, resume: bool
+    checkpoint_dir: epath.Path | str, *, keep_period: int | None, overwrite: bool, resume: bool,
+    max_to_keep: int = 100,
 ) -> tuple[ocp.CheckpointManager, bool]:
     checkpoint_dir = epath.Path(checkpoint_dir).resolve()
     resuming = False
@@ -47,7 +49,7 @@ def initialize_checkpoint_dir(
             "params": ocp.PyTreeCheckpointHandler(),
         },
         options=ocp.CheckpointManagerOptions(
-            max_to_keep=100,
+            max_to_keep=max_to_keep,
             keep_period=keep_period,
             create=False,
             async_options=ocp.AsyncOptions(timeout_secs=7200),
@@ -69,6 +71,8 @@ def save_state(
     state: training_utils.TrainState,
     data_loader: _data_loader.DataLoader,
     step: int,
+    *,
+    policy_metadata: dict | None = None,
 ):
     import openpi.training.data_loader as _data_loader  # Lazy: avoid pulling in lerobot/av on inference-only path
 
@@ -78,6 +82,8 @@ def save_state(
         norm_stats = data_config.norm_stats
         if norm_stats is not None and data_config.asset_id is not None:
             _normalize.save(directory / data_config.asset_id, norm_stats)
+        if policy_metadata is not None:
+            (directory / "conversion_policy_metadata.json").write_text(json.dumps(policy_metadata, indent=2))
 
     # Split params that can be used for inference into a separate item.
     with at.disable_typechecking():

@@ -1,6 +1,7 @@
 import dataclasses
 import functools
 import logging
+import os
 import platform
 from typing import Any
 
@@ -81,11 +82,21 @@ def _load_weights_and_validate(loader: _weight_loaders.WeightLoader, params_shap
     )
 
 
+def create_training_optimizer(config: _config.TrainConfig) -> optax.GradientTransformation:
+    """Average microbatch gradients before applying clipping and Adam once."""
+    tx = _optimizer.create_optimizer(config.optimizer, config.lr_schedule, weight_decay_mask=None)
+    if config.gradient_accumulation_steps > 1:
+        tx = optax.MultiSteps(
+            tx, every_k_schedule=config.gradient_accumulation_steps, use_grad_mean=True
+        ).gradient_transformation()
+    return tx
+
+
 @at.typecheck
 def init_train_state(
     config: _config.TrainConfig, init_rng: at.KeyArrayLike, mesh: jax.sharding.Mesh, *, resume: bool
 ) -> tuple[training_utils.TrainState, Any]:
-    tx = _optimizer.create_optimizer(config.optimizer, config.lr_schedule, weight_decay_mask=None)
+    tx = create_training_optimizer(config)
 
     def init(rng: at.KeyArrayLike, partial_params: at.Params | None = None) -> training_utils.TrainState:
         rng, model_rng = jax.random.split(rng)
@@ -156,11 +167,25 @@ def train_step(
         return jnp.sum(chunked_loss * valid_steps) / jnp.maximum(jnp.sum(valid_steps), 1.0)
 
     train_rng = jax.random.fold_in(rng, state.step)
+    if config.gradient_accumulation_steps > 1:
+        # Macro step is held constant during accumulation; give each
+        # microbatch independent flow noise and augmentation RNG.
+        train_rng = jax.random.fold_in(train_rng, state.opt_state.mini_step)
     observation, actions = batch
 
     # Filter out frozen params.
     diff_state = nnx.DiffState(0, config.trainable_filter)
     loss, grads = nnx.value_and_grad(loss_fn, argnums=diff_state)(model, train_rng, observation, actions)
+    update_applied = True
+    effective_grads = grads
+    if config.gradient_accumulation_steps > 1:
+        micro_index = state.opt_state.mini_step
+        update_applied = micro_index == config.gradient_accumulation_steps - 1
+        effective_grads = jax.tree.map(
+            lambda current, average: average + (current - average) / (micro_index + 1),
+            grads,
+            state.opt_state.acc_grads,
+        )
 
     params = state.params.filter(config.trainable_filter)
     updates, new_opt_state = state.tx.update(grads, state.opt_state, params)
@@ -170,12 +195,18 @@ def train_step(
     nnx.update(model, new_params)
     new_params = nnx.state(model)
 
-    new_state = dataclasses.replace(state, step=state.step + 1, params=new_params, opt_state=new_opt_state)
+    new_state = dataclasses.replace(
+        state, step=state.step + jnp.asarray(update_applied, dtype=jnp.int32), params=new_params, opt_state=new_opt_state
+    )
     if state.ema_decay is not None:
         new_state = dataclasses.replace(
             new_state,
             ema_params=jax.tree.map(
-                lambda old, new: state.ema_decay * old + (1 - state.ema_decay) * new, state.ema_params, new_params
+                lambda old, new: jnp.where(
+                    update_applied, state.ema_decay * old + (1 - state.ema_decay) * new, old
+                ),
+                state.ema_params,
+                new_params,
             ),
         )
 
@@ -190,7 +221,7 @@ def train_step(
     )
     info = {
         "loss": loss,
-        "grad_norm": optax.global_norm(grads),
+        "grad_norm": optax.global_norm(effective_grads),
         "param_norm": optax.global_norm(kernel_params),
     }
     return new_state, info
@@ -199,13 +230,22 @@ def train_step(
 def main(config: _config.TrainConfig):
     init_logging()
     logging.info(f"Running on: {platform.node()}")
+    logging.info(
+        "Microbatch=%d, accumulation=%d, effective batch per optimizer update=%d",
+        config.batch_size,
+        config.gradient_accumulation_steps,
+        config.batch_size * config.gradient_accumulation_steps,
+    )
 
     if config.batch_size % jax.device_count() != 0:
         raise ValueError(
             f"Batch size {config.batch_size} must be divisible by the number of devices {jax.device_count()}."
         )
 
-    jax.config.update("jax_compilation_cache_dir", str(epath.Path("~/.cache/jax").expanduser()))
+    jax.config.update(
+        "jax_compilation_cache_dir",
+        os.environ.get("JAX_COMPILATION_CACHE_DIR", str(epath.Path("~/.cache/jax").expanduser())),
+    )
 
     rng = jax.random.key(config.seed)
     train_rng, init_rng = jax.random.split(rng)
@@ -219,6 +259,7 @@ def main(config: _config.TrainConfig):
         keep_period=config.keep_period,
         overwrite=config.overwrite,
         resume=config.resume,
+        max_to_keep=config.checkpoint_max_to_keep,
     )
     init_wandb(config, resuming=resuming, enabled=config.wandb_enabled)
 
@@ -262,9 +303,18 @@ def main(config: _config.TrainConfig):
 
     infos = []
     for step in pbar:
-        with sharding.set_mesh(mesh):
-            train_state, info = ptrain_step(train_rng, train_state, batch)
-        infos.append(info)
+        micro_infos = []
+        for _ in range(config.gradient_accumulation_steps):
+            with sharding.set_mesh(mesh):
+                train_state, info = ptrain_step(train_rng, train_state, batch)
+            micro_infos.append(info)
+            batch = next(data_iter)
+        if config.gradient_accumulation_steps == 1:
+            update_info = micro_infos[0]
+        else:
+            update_info = dict(micro_infos[-1])
+            update_info["loss"] = jnp.mean(jnp.stack([item["loss"] for item in micro_infos]))
+        infos.append(update_info)
         if step % config.log_interval == 0:
             stacked_infos = common_utils.stack_forest(infos)
             reduced_info = jax.device_get(jax.tree.map(jnp.mean, stacked_infos))
@@ -272,10 +322,10 @@ def main(config: _config.TrainConfig):
             pbar.write(f"Step {step}: {info_str}")
             wandb.log(reduced_info, step=step)
             infos = []
-        batch = next(data_iter)
-
         if (step % config.save_interval == 0 and step > start_step) or step == config.num_train_steps - 1:
-            _checkpoints.save_state(checkpoint_manager, train_state, data_loader, step)
+            _checkpoints.save_state(
+                checkpoint_manager, train_state, data_loader, step, policy_metadata=config.policy_metadata
+            )
 
     logging.info("Waiting for checkpoint manager to finish")
     checkpoint_manager.wait_until_finished()
